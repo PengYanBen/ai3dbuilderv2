@@ -52,7 +52,7 @@ class PolyHavenProvider(ResourceProvider):
 
     def health_check(self) -> dict:
         try:
-            data = self._get("/assets?t=models")
+            data = self._get("/assets?type=models")
             return {"status": "ok", "asset_count": len(data)}
         except Exception as exc:  # noqa: BLE001
             return {"status": "unavailable", "error": str(exc)}
@@ -78,7 +78,7 @@ class PolyHavenProvider(ResourceProvider):
 
     def search_assets(self, query: str, filters: dict | None = None) -> list[AssetMetadata]:
         filters = filters or {}
-        listing = self._get("/assets?t=models")
+        listing = self._get("/assets?type=models")
         q = (query or "").lower().strip()
         limit = int(filters.get("limit", 50))
         out: list[AssetMetadata] = []

@@ -51,7 +51,7 @@ class AmbientCGProvider(ResourceProvider):
 
     def health_check(self) -> dict:
         try:
-            data = self._get("/full_json?type=3DModel&limit=1")
+            data = self._get("/full_json?type=3d-model&limit=1")
             return {"status": "ok", "numberOfResults": data.get("numberOfResults")}
         except Exception as exc:  # noqa: BLE001
             return {"status": "unavailable", "error": str(exc)}
@@ -75,7 +75,7 @@ class AmbientCGProvider(ResourceProvider):
         filters = filters or {}
         limit = int(filters.get("limit", 50))
         q = urllib.parse.quote(query or "")
-        data = self._get(f"/full_json?type=3DModel&limit={limit}&include=downloadData&q={q}")
+        data = self._get(f"/full_json?type=3d-model&limit={limit}&include=downloadData&q={q}")
         out = []
         for a in data.get("foundAssets", []):
             # only keep actual 3D models (API can return materials too)
@@ -84,7 +84,8 @@ class AmbientCGProvider(ResourceProvider):
         return out
 
     def get_asset_metadata(self, external_id: str) -> AssetMetadata:
-        data = self._get(f"/full_json?type=3DModel&limit=20&include=downloadData&q={external_id}")
+        # fetch by stable id (works for any asset type); ambientCG ignores type=3DModel
+        data = self._get(f"/full_json?id={urllib.parse.quote(external_id)}&limit=50&include=downloadData")
         for a in data.get("foundAssets", []):
             if a.get("assetId", "").lower() == external_id.lower():
                 return self._to_meta(a)
