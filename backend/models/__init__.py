@@ -1,0 +1,31 @@
+from backend.models.entities import (  # noqa: F401
+    AnalysisResult,
+    Asset,
+    AssetFile,
+    Component,
+    Connector,
+    LicenseHistory,
+    LicenseRecord,
+    Material,
+    Provider,
+    SpatialRelation,
+    Tag,
+    TagHistory,
+    Task,
+)
+
+__all__ = [
+    "Provider",
+    "Asset",
+    "AssetFile",
+    "LicenseRecord",
+    "LicenseHistory",
+    "Tag",
+    "TagHistory",
+    "Component",
+    "SpatialRelation",
+    "Connector",
+    "Material",
+    "AnalysisResult",
+    "Task",
+]

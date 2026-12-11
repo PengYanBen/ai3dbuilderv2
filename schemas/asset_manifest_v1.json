@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai3d.dev/schemas/asset_manifest_v1.json",
+  "title": "AI 3D Asset Library - Asset Manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "asset_id",
+    "source",
+    "license",
+    "metadata",
+    "file_info",
+    "geometry_metrics",
+    "shape_features",
+    "topology",
+    "components",
+    "materials",
+    "spatial_graph",
+    "connectors",
+    "semantic_classification",
+    "reconstruction_profile",
+    "preview",
+    "processing_status",
+    "analysis_provenance"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "asset_id": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "source_url"],
+      "properties": {
+        "provider": { "type": ["string", "null"] },
+        "external_id": { "type": ["string", "null"] },
+        "source_url": { "type": ["string", "null"] },
+        "author": { "type": ["string", "null"] },
+        "download_url": { "type": ["string", "null"] },
+        "retrieved_at": { "type": ["string", "null"], "description": "ISO-8601 UTC timestamp" }
+      }
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license_name", "group", "commercial_use", "verification_status"],
+      "properties": {
+        "license_name": { "type": "string" },
+        "spdx_id": { "type": ["string", "null"] },
+        "license_url": { "type": ["string", "null"] },
+        "group": { "type": "string", "enum": ["A", "B", "C", "D", "E"] },
+        "commercial_use": { "type": ["boolean", "null"] },
+        "non_commercial_restriction": { "type": "boolean" },
+        "attribution_required": { "type": "boolean" },
+        "modification_allowed": { "type": ["boolean", "null"] },
+        "redistribution_allowed": { "type": ["boolean", "null"] },
+        "share_alike_required": { "type": "boolean" },
+        "download_permission": { "type": "string", "enum": ["allowed", "denied", "unknown"] },
+        "evidence": { "type": ["string", "null"] },
+        "verification_status": { "type": "string", "enum": ["verified", "unverified", "unknown"] },
+        "verification_timestamp": { "type": ["string", "null"] }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["name", "file_format", "unit", "coordinate_system"],
+      "properties": {
+        "name": { "type": "string" },
+        "original_filename": { "type": ["string", "null"] },
+        "file_format": { "type": "string" },
+        "unit": { "type": "string", "description": "Source unit, e.g. metre" },
+        "coordinate_system": { "type": "string", "description": "e.g. right-handed Y-up" },
+        "category": { "type": ["string", "null"] },
+        "sub_category": { "type": ["string", "null"] },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "import_time": { "type": "string" }
+      }
+    },
+    "file_info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "size_bytes", "file_format", "version"],
+      "properties": {
+        "sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "file_format": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "path"],
+            "properties": {
+              "kind": { "type": "string" },
+              "path": { "type": "string" },
+              "size": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    "geometry_metrics": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["vertex_count", "face_count", "triangle_count", "mesh_count", "object_count", "bounding_box", "dimensions"],
+      "properties": {
+        "vertex_count": { "type": "integer", "minimum": 0 },
+        "edge_count": { "type": ["integer", "null"] },
+        "face_count": { "type": "integer", "minimum": 0 },
+        "triangle_count": { "type": "integer", "minimum": 0 },
+        "mesh_count": { "type": "integer", "minimum": 0 },
+        "object_count": { "type": "integer", "minimum": 0 },
+        "bounding_box": {
+          "type": "object",
+          "required": ["min", "max"],
+          "properties": {
+            "min": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+            "max": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+          }
+        },
+        "dimensions": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "metres" },
+        "center_of_mass": { "type": ["array", "null"], "items": { "type": "number" } },
+        "volume": { "type": ["number", "null"], "description": "cubic metres" },
+        "surface_area": { "type": ["number", "null"], "description": "square metres" },
+        "watertight": { "type": ["boolean", "null"] },
+        "manifold": { "type": ["boolean", "null"] },
+        "degenerate_faces": { "type": ["integer", "null"] },
+        "non_manifold_edges": { "type": ["integer", "null"] },
+        "open_boundaries": { "type": ["integer", "null"] }
+      }
+    },
+    "shape_features": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["pca_axes", "obb", "aspect_ratio"],
+      "properties": {
+        "pca_axes": { "type": ["array", "null"] },
+        "obb": { "type": ["object", "null"] },
+        "aspect_ratio": { "type": ["array", "null"], "items": { "type": "number" } },
+        "convex_hull": { "type": ["object", "null"] },
+        "convexity": { "type": ["number", "null"] },
+        "symmetry": { "type": ["object", "null"] },
+        "curvature": { "type": ["object", "null"] },
+        "sharp_edges": { "type": ["integer", "null"] },
+        "primitive_candidates": { "type": "array", "items": { "type": "object" } },
+        "cross_sections": { "type": ["array", "null"] }
+      }
+    },
+    "topology": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["connected_components", "mesh_islands"],
+      "properties": {
+        "connected_components": { "type": "integer", "minimum": 0 },
+        "mesh_islands": { "type": "integer", "minimum": 0 },
+        "boundary_edges": { "type": ["integer", "null"] },
+        "non_manifold_edges": { "type": ["integer", "null"] },
+        "holes": { "type": ["integer", "null"] },
+        "normal_consistency": { "type": ["number", "null"] }
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["component_id", "semantic_role", "vertex_count", "triangle_count", "bounding_box"],
+        "properties": {
+          "component_id": { "type": "string" },
+          "object_name": { "type": ["string", "null"] },
+          "mesh_name": { "type": ["string", "null"] },
+          "component_type": { "type": ["string", "null"] },
+          "semantic_role": { "type": "string" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "bounding_box": { "type": ["object", "null"] },
+          "position": { "type": ["array", "null"] },
+          "dimensions": { "type": ["array", "null"] },
+          "vertex_count": { "type": "integer", "minimum": 0 },
+          "triangle_count": { "type": "integer", "minimum": 0 },
+          "material_ids": { "type": ["array", "null"] },
+          "parent_id": { "type": ["string", "null"] },
+          "child_ids": { "type": ["array", "null"] }
+        }
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["material_index", "name"],
+        "properties": {
+          "material_index": { "type": "integer" },
+          "name": { "type": ["string", "null"] },
+          "base_color": { "type": ["array", "null"] },
+          "metallic": { "type": ["number", "null"] },
+          "roughness": { "type": ["number", "null"] },
+          "alpha_mode": { "type": ["string", "null"] },
+          "texture_maps": { "type": ["object", "null"] },
+          "uv_layers": { "type": ["array", "null"] }
+        }
+      }
+    },
+    "spatial_graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodes", "edges"],
+      "properties": {
+        "nodes": { "type": "array", "items": { "type": "string" } },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "target", "relationship", "confidence"],
+            "properties": {
+              "source": { "type": "string" },
+              "target": { "type": "string" },
+              "relationship": {
+                "type": "string",
+                "enum": ["ABOVE", "BELOW", "ATTACHED_TO", "EMBEDDED_IN", "INTERSECTS", "ADJACENT_TO", "ALIGNED_WITH", "CONTAINS", "SUPPORTS", "CONNECTED_TO"]
+              },
+              "evidence": { "type": ["object", "null"] },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "connectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "component_id": { "type": ["string", "null"] },
+          "connection_position": { "type": ["array", "null"] },
+          "connection_normal": { "type": ["array", "null"] },
+          "connection_shape": { "type": ["string", "null"] },
+          "connection_type": { "type": ["string", "null"] },
+          "tolerance": { "type": ["number", "null"] },
+          "detected_by": { "type": "string" },
+          "confidence": { "type": "number" },
+          "confirmed": { "type": "boolean" }
+        }
+      }
+    },
+    "semantic_classification": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["main_category", "sub_category", "semantic_tags", "confidence"],
+      "properties": {
+        "main_category": { "type": "string" },
+        "sub_category": { "type": ["string", "null"] },
+        "semantic_tags": { "type": "array", "items": { "type": "string" } },
+        "component_roles": { "type": ["object", "null"] },
+        "geometry_description": { "type": ["string", "null"] },
+        "structural_description": { "type": ["string", "null"] },
+        "reconstruction_suggestions": { "type": ["array", "null"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "evidence": { "type": ["array", "null"] }
+      }
+    },
+    "reconstruction_profile": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["original_geometry", "shape_representation", "component_representation"],
+      "properties": {
+        "original_geometry": { "type": "object" },
+        "shape_representation": { "type": "object" },
+        "component_representation": { "type": "object" },
+        "spatial_graph": { "type": ["object", "null"] },
+        "reconstruction_hints": { "type": ["object", "null"] },
+        "validation_reference": { "type": ["object", "null"] }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["glb_path", "thumbnail_path"],
+      "properties": {
+        "glb_path": { "type": ["string", "null"] },
+        "thumbnail_path": { "type": ["string", "null"] },
+        "low_poly_glb_path": { "type": ["string", "null"] },
+        "triangle_count": { "type": ["integer", "null"] }
+      }
+    },
+    "processing_status": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["status"],
+      "properties": {
+        "status": { "type": "string", "enum": ["imported", "queued", "analyzing", "analyzed", "failed", "partial"] },
+        "stages": { "type": ["object", "null"] },
+        "errors": { "type": ["array", "null"], "items": { "type": "string" } }
+      }
+    },
+    "analysis_provenance": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["engine_version", "generated_at", "algorithms"],
+      "properties": {
+        "engine_version": { "type": "string" },
+        "generated_at": { "type": "string" },
+        "algorithms": { "type": "object", "additionalProperties": { "type": "string" } },
+        "library_versions": { "type": ["object", "null"] }
+      }
+    }
+  }
+}
