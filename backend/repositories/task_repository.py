@@ -11,6 +11,9 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+_ACTIVE_STATUSES = ("queued", "running", "retrying")
+
+
 class TaskRepository(BaseRepository):
     def create(self, type: str, payload: dict | None = None, *, asset_id: str | None = None,
                max_attempts: int = 3) -> Task:
@@ -33,6 +36,39 @@ class TaskRepository(BaseRepository):
         total = q.count()
         items = q.order_by(Task.created_at.desc()).offset(offset).limit(limit).all()
         return items, total
+
+    def find_active_import(self, provider_id: str, external_id: str) -> Task | None:
+        """Return an existing queued/running import task for the same asset, if any.
+
+        Prevents the same asset being enqueued many times when the user clicks
+        Import repeatedly.
+        """
+        rows = (
+            self.db.query(Task)
+            .filter(Task.type == "asset_import", Task.status.in_(_ACTIVE_STATUSES))
+            .order_by(Task.created_at.desc())
+            .all()
+        )
+        for t in rows:
+            p = t.payload or {}
+            if p.get("provider_id") == provider_id and p.get("external_id") == external_id:
+                return t
+        return None
+
+    def requeue_orphans(self) -> int:
+        """Re-queue tasks left 'running' by a previous process (crash/restart).
+
+        Without this, a task interrupted at e.g. 25% would appear stuck forever
+        because the worker only claims 'queued' tasks.
+        """
+        rows = self.db.query(Task).filter(Task.status == "running").all()
+        for t in rows:
+            t.status = "queued"
+            t.progress = 0
+            t.started_at = None
+            t.logs = (t.logs or "") + f"[{_utcnow().isoformat()}] requeued (orphaned running task recovered)\n"
+        self.db.commit()
+        return len(rows)
 
     def claim_next(self) -> Task | None:
         """Atomically-ish grab the oldest queued task and mark it running."""

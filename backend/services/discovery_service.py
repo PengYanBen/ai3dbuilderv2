@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from backend.licenses import classifier
 from backend.providers import registry
 from backend.providers.base import AssetMetadata, ResourceProvider
+from backend.repositories.asset_repository import AssetRepository
+from backend.repositories.task_repository import TaskRepository
 
 
 class DiscoveryError(Exception):
@@ -100,17 +102,40 @@ class DiscoveryService:
         }
 
     def import_candidate(self, db: Session, provider_id: str, external_id: str) -> dict:
-        """Apply policy and either enqueue an import task or flag manual review."""
+        """Apply policy and either enqueue an import task or flag manual review.
+
+        De-duplicates repeated clicks: if the asset is already imported, or a
+        task for it is already active, returns that instead of creating a new
+        task. The returned dict always carries a human ``name`` so the UI can
+        show which asset a task belongs to.
+        """
         provider = self._provider(provider_id)
         meta = provider.get_asset_metadata(external_id)
         action, reason = _decision(meta)
         if action == "blocked":
-            return {"action": "blocked", "reason": reason, "external_id": external_id}
+            return {"action": "blocked", "reason": reason, "external_id": external_id,
+                    "name": meta.name}
         if action == "manual_review":
             return {"action": "manual_review", "reason": reason, "external_id": external_id,
-                    "name": meta.name, "message": "License/download needs human review before import."}
+                    "name": meta.name,
+                    "message": "License/download needs human review before import."}
+
+        # already imported?
+        existing_asset = AssetRepository(db).get_by_external(provider_id, external_id)
+        if existing_asset is not None:
+            return {"action": "already_imported", "reason": "asset_exists",
+                    "external_id": external_id, "name": meta.name,
+                    "asset_id": existing_asset.id, "status": existing_asset.status}
+
+        # already queued/running?
+        active = TaskRepository(db).find_active_import(provider_id, external_id)
+        if active is not None:
+            return {"action": "already_queued", "reason": "task_active",
+                    "external_id": external_id, "name": meta.name,
+                    "task_id": active.id, "status": active.status}
+
         # auto import -> enqueue background task
         from backend.tasks.queue import enqueue_asset_import
-        task = enqueue_asset_import(db, provider_id, external_id)
+        task = enqueue_asset_import(db, provider_id, external_id, name=meta.name)
         return {"action": "auto_import", "reason": reason, "external_id": external_id,
-                "task_id": task.id, "status": task.status}
+                "name": meta.name, "task_id": task.id, "status": task.status}

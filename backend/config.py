@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     # --- external provider toggles ----------------------------------------
     polyhaven_enabled: bool = True
     ambientcg_enabled: bool = True
+    polypizza_enabled: bool = True
     sketchfab_enabled: bool = False
     sketchfab_api_token: str | None = None
     enable_network_providers: bool = True  # tests set A3DL_ENABLE_NETWORK_PROVIDERS=false

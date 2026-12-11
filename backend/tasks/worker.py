@@ -2,7 +2,8 @@
 
 A single daemon thread polls the DB task queue and executes handlers with
 progress, logging, failure capture and bounded retries. Model analysis never
-blocks web requests because it always runs here.
+blocks web requests because it always runs here. On startup it re-queues any
+tasks left 'running' by a previous process (see ``requeue_orphans``).
 """
 from __future__ import annotations
 
@@ -57,6 +58,8 @@ class TaskWorker(threading.Thread):
             db, model_path, name=meta.name, provider=provider_id, external_id=external_id,
             source_url=meta.source_url, author=meta.author, license_info=meta.license, enqueue=False,
         )
+        task.asset_id = asset.id
+        db.commit()
         if dup:
             return {"asset_id": asset.id, "duplicate": True}
         set_progress(65, "analyzing")
@@ -69,6 +72,17 @@ class TaskWorker(threading.Thread):
             TASK_MODEL_INSPECTION: self._handle_model_inspection,
             TASK_ASSET_IMPORT: self._handle_asset_import,
         }
+        # Recover tasks stuck in 'running' from a previous process (crash/restart).
+        db = SessionLocal()
+        try:
+            recovered = TaskRepository(db).requeue_orphans()
+            if recovered:
+                print(f"[task-worker] requeued {recovered} orphaned running task(s)")
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+        finally:
+            db.close()
+
         while not self._stop.is_set():
             db = SessionLocal()
             try:
@@ -107,4 +121,3 @@ class TaskWorker(threading.Thread):
                                 AssetRepository(db).update(a, status="failed")
             finally:
                 db.close()
-        # drain on stop

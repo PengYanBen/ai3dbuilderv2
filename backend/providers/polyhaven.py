@@ -1,10 +1,11 @@
 """Poly Haven provider — official API at https://api.polyhaven.com.
 
 Endpoints verified live (2026-12):
-  GET /assets?t=models            -> {asset_id: {name, categories, tags, download_count, ...}}
-  GET /info/{id}                  -> full metadata (name, authors{}, categories, tags, thumbnail_url, dimensions, polycount)
-  GET /files/{id}                 -> {format: {resolution: {"gltf": {"url": ...}}}}
-Poly Haven assets are CC0.
+  GET /assets?type=models        -> {asset_id: {name, categories, tags, download_count, ...}}
+  GET /info/{id}                 -> full metadata (name, authors{}, categories, tags, thumbnail_url, dimensions, polycount)
+  GET /files/{id}                -> {format: {resolution: {"gltf": {"url": ..., "include": {relpath: {url}}}}}}
+Poly Haven assets are CC0. NOTE: Poly Haven serves glTF *sets* (the .gltf plus
+its .bin + textures listed under "include"), not a single .glb.
 """
 from __future__ import annotations
 
@@ -33,6 +34,14 @@ LICENSE = LicenseInfo(
     download_permission="allowed",
     evidence="Poly Haven publishes all assets under CC0 (see https://polyhaven.com/license).",
 )
+
+
+def _safe_join(base: str, rel: str) -> str:
+    base_abs = os.path.abspath(base)
+    target = os.path.abspath(os.path.join(base, rel))
+    if not (target == base_abs or target.startswith(base_abs + os.sep)):
+        raise ProviderError(f"unsafe include path {rel!r}")
+    return target
 
 
 class PolyHavenProvider(ResourceProvider):
@@ -103,10 +112,8 @@ class PolyHavenProvider(ResourceProvider):
     def get_license(self, external_id: str) -> LicenseInfo:
         return LICENSE
 
-    def get_download_options(self, external_id: str) -> list[DownloadOption]:
-        files = self._get(f"/files/{external_id}")
-        options: list[DownloadOption] = []
-        # prefer gltf (web-loadable), lowest resolution first for size
+    def _pick_entry(self, files: dict):
+        """Return (fmt, res, main_dict) preferring gltf then fbx at lowest res."""
         for fmt in ("gltf", "fbx"):
             node = files.get(fmt)
             if not isinstance(node, dict):
@@ -114,33 +121,37 @@ class PolyHavenProvider(ResourceProvider):
             for res in ("1k", "2k", "4k"):
                 entry = node.get(res)
                 if isinstance(entry, dict) and fmt in entry and isinstance(entry[fmt], dict):
-                    main = entry[fmt]
-                    url = main.get("url")
-                    includes = []
-                    inc = main.get("include") or {}
-                    if isinstance(inc, dict):
-                        for fname, fmeta in inc.items():
-                            if isinstance(fmeta, dict) and fmeta.get("url"):
-                                includes.append(fmeta["url"])
-                    if url:
-                        options.append(DownloadOption(format=fmt, url=url, includes=includes,
-                                                       note=f"resolution={res}"))
-                        break
-            if options:
-                break
-        return options
+                    return fmt, res, entry[fmt]
+        return None
+
+    def get_download_options(self, external_id: str) -> list[DownloadOption]:
+        files = self._get(f"/files/{external_id}")
+        picked = self._pick_entry(files)
+        if not picked:
+            return []
+        fmt, res, main = picked
+        includes = [meta["url"] for meta in (main.get("include") or {}).values()
+                    if isinstance(meta, dict) and meta.get("url")]
+        return [DownloadOption(format=fmt, url=main["url"], includes=includes, note=f"resolution={res}")]
 
     def download_asset(self, external_id: str, destination: str) -> str:
-        options = self.get_download_options(external_id)
-        if not options:
+        files = self._get(f"/files/{external_id}")
+        picked = self._pick_entry(files)
+        if not picked:
             raise ProviderError(f"no downloadable glTF/FBX option for {external_id}")
-        opt = options[0]
+        fmt, res, main = picked
         os.makedirs(destination, exist_ok=True)
-        main_name = os.path.basename(urllib.parse.urlparse(opt.url).path)
+        main_name = os.path.basename(urllib.parse.urlparse(main["url"]).path)
         main_path = os.path.join(destination, main_name)
-        safe_download(opt.url, main_path, allowed_hosts=ALLOWED_HOSTS)
-        # download include files (textures/bin) preserving relative names
-        for inc_url in opt.includes:
-            inc_name = os.path.basename(urllib.parse.urlparse(inc_url).path)
-            safe_download(inc_url, os.path.join(destination, inc_name), allowed_hosts=ALLOWED_HOSTS)
+        safe_download(main["url"], main_path, allowed_hosts=ALLOWED_HOSTS)
+        # download include files (the .bin + textures) PRESERVING their relative
+        # paths from the include keys, so the .gltf references resolve.
+        inc = main.get("include") or {}
+        if isinstance(inc, dict):
+            for relpath, meta in inc.items():
+                if not isinstance(meta, dict) or not meta.get("url"):
+                    continue
+                dest = _safe_join(destination, relpath)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                safe_download(meta["url"], dest, allowed_hosts=ALLOWED_HOSTS)
         return main_path

@@ -39,6 +39,12 @@ def _bootstrap() -> None:
             register(AmbientCGProvider())
         except Exception:  # noqa: BLE001
             pass
+    if s.polypizza_enabled:
+        try:
+            from backend.providers.polypizza import PolyPizzaProvider
+            register(PolyPizzaProvider())
+        except Exception:  # noqa: BLE001
+            pass
 
 
 _bootstrap()
